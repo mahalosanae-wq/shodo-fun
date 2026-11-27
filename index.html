@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>書道展</title>
+<title>作品展</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -120,6 +120,10 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
 .prof .av{width:84px;height:84px;font-size:30px;margin:0}
 .prof .pn{font-size:22px;font-weight:700;margin-top:12px}
 .btnline{border:1.5px solid #e2e2e2;background:#fff;border-radius:999px;padding:8px 18px;font-size:14px;margin-top:10px}
+.pcard{background:var(--card);border-radius:16px;padding:14px 16px;margin-top:14px}
+.pcard .ph3{font-weight:700;font-size:15px;display:flex;gap:6px;align-items:center}
+.pcard .ptx{margin-top:6px;font-size:15px;line-height:1.8;white-space:pre-wrap;word-break:break-word}
+.pcard .ptx.none{color:var(--ink3);font-size:14px}
 /* tab bar */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid #f0f0f0;padding-bottom:var(--safe-b)}
 .tabbar .in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
@@ -212,7 +216,10 @@ async function makeFirebaseApi(cfg){
   return{
     demo:false,uid,
     async getName(){const s=await F.getDoc(dref('users',uid));return s.exists()?s.data().name:''},
-    async setName(name){await F.setDoc(dref('users',uid),{name,updatedAt:Date.now()})},
+    async setName(name){await F.setDoc(dref('users',uid),{name,updatedAt:Date.now()},{merge:true})},
+    async getProfile(u){const s=await F.getDoc(dref('users',u||uid));return s.exists()?s.data():{}},
+    async setProfile(p){await F.setDoc(dref('users',uid),{reason:p.reason,goal:p.goal,updatedAt:Date.now()},{merge:true})},
+    async userWorks(u){return byNew(await list(F.query(col('works'),F.where('author','==',u))))},
     async listExhibitions(){const xs=await list(col('exhibitions'));xs.sort((a,b)=>b.startAt-a.startAt);
       await Promise.all(xs.map(async x=>{const w=await list(F.query(col('works'),F.where('exhibitionId','==',x.id)));x.workCount=w.length;x.authors=[...new Map(w.map(v=>[v.author,v.authorName])).entries()]}));return xs},
     async getExhibition(id){const s=await F.getDoc(dref('exhibitions',id));return s.exists()?{id:s.id,...s.data()}:null},
@@ -252,6 +259,7 @@ async function makeDemoCover(a,b){const c=document.createElement('canvas');c.wid
 async function makeDemoApi(){
   const day=864e5,_d=new Date(),now=new Date(_d.getFullYear(),_d.getMonth(),_d.getDate(),9,0).getTime(),N21=t=>{const d=new Date(t);d.setHours(21,0,0,0);return d.getTime()};const U={me:'u_me',k:'u_k',s:'u_s',n:'u_n'};
   const names={u_me:'',u_k:'かっちゃん',u_s:'さっちゃん',u_n:'こんどう'};
+  const profs={u_k:{reason:'子どもの習字を見ていて、自分もやりたくなりました。',goal:'楷書をきれいに書けるようになって、年賀状を筆で書く！'},u_s:{reason:'母が書道の先生で、大人になってから再開しました。',goal:'仮名の連綿をなめらかに。'}};
   const ex=[
     {id:'e1',title:'12月 月例展 漢字臨書',category:'漢字臨書',description:'月例の漢字臨書展です。\n半紙から全紙までお好きなサイズで出品ください。',startAt:now-10*day,deadline:N21(now+8*day),endAt:N21(now+14*day),cover:await makeDemoCover('#f6d5dc','#dfe8f1'),createdBy:U.k,createdAt:now-10*day},
     {id:'e2',title:'12月 月例展 仮名臨書',category:'仮名臨書',description:'月例の仮名臨書展です。\n原典名称をタイトルに記載の上、出品ください。',startAt:now-9*day,deadline:N21(now+8*day),endAt:N21(now+14*day),cover:await makeDemoCover('#fde6d3','#f3d1de'),createdBy:U.s,createdAt:now-9*day},
@@ -278,6 +286,9 @@ async function makeDemoApi(){
     demo:true,uid:U.me,
     async getName(){return wait(names[U.me])},
     async setName(n){names[U.me]=n;return wait()},
+    async getProfile(u){u=u||U.me;return wait({name:names[u],...(profs[u]||{})})},
+    async setProfile(p){profs[U.me]={reason:p.reason,goal:p.goal};return wait()},
+    async userWorks(u){return wait(works.filter(w=>w.author===u).sort((a,b)=>b.createdAt-a.createdAt))},
     async listExhibitions(){return wait(ex.slice().sort((a,b)=>b.startAt-a.startAt).map(x=>{const w=works.filter(v=>v.exhibitionId===x.id);return{...x,workCount:w.length,authors:[...new Map(w.map(v=>[v.author,v.authorName])).entries()]}}))},
     async getExhibition(id){return wait(ex.find(x=>x.id===id)||null)},
     async createExhibition(d){const id='e'+(++seq);ex.push({...d,id,createdBy:U.me,createdAt:Date.now()});return wait(id)},
@@ -302,7 +313,7 @@ let api,myName='',tab='home',stack=[];
 const app=$('#app');
 const TABS=[
   ['home','ホーム','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9.5 15.5h5"/></svg>'],
-  ['ex','書道展','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 7h11M9 12h11M9 17h11"/><circle cx="5" cy="7" r="1" fill="currentColor"/><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="5" cy="17" r="1" fill="currentColor"/></svg>'],
+  ['ex','作品展','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 7h11M9 12h11M9 17h11"/><circle cx="5" cy="7" r="1" fill="currentColor"/><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="5" cy="17" r="1" fill="currentColor"/></svg>'],
   ['cm','コメント','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 18.5V9.5A4.5 4.5 0 0 1 8.5 5h4A4.5 4.5 0 0 1 17 9.5v0A4.5 4.5 0 0 1 12.5 14H8z"/><path d="M17 9.6a4 4 0 0 1 3 3.9V20l-3.3-2.4H13a4 4 0 0 1-3.4-2"/></svg>'],
   ['me','プロフィール','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.3c1.3-2 3.3-3 5.5-3s4.2 1 5.5 3"/></svg>'],
 ];
@@ -334,12 +345,12 @@ async function viewHome(){
   fill(app,top('ホーム'),demoNote(),
     h('div',{class:'hero'},h('div',{class:'hi'},'ようこそ'),h('div',{class:'nm'},(myName||'ゲスト')+' さん'),
       h('div',{class:'stat'},h('div',null,h('b',null,open.length),'開催中の展覧会'),h('div',null,h('b',null,mine.length),'わたしの作品')),h('div',{class:'brush'},'書')),
-    h('div',{class:'sec'},h('h3',null,'開催中の書道展')),
-    open.length?open.map(exCard):h('div',{class:'empty'},'いま開催中の書道展はありません'),
+    h('div',{class:'sec'},h('h3',null,'開催中の作品展')),
+    open.length?open.map(exCard):h('div',{class:'empty'},'いま開催中の作品展はありません'),
     mine.length?[h('div',{class:'sec'},h('h3',null,'わたしの最近の作品')),workGrid(mine.slice(0,6))]:'');
 }
 
-/* ---- 書道展一覧 ---- */
+/* ---- 作品展一覧 ---- */
 function exCard(x){const st=status(x);const n=Date.now();const hot=st.k==='on'&&x.deadline-n<4*864e5&&x.deadline>n;
   const mine=(x.authors||[]).some(([u])=>u===api.uid);const others=(x.authors||[]).filter(([u])=>u!==api.uid);
   let label=mine?(others.length?'あなたと'+others.length+'人':'あなた'):(x.authors||[]).length+'人';
@@ -349,15 +360,15 @@ function exCard(x){const st=status(x);const n=Date.now();const hot=st.k==='on'&&
     h('div',{class:'meta'},(x.authors||[]).length?h('span',{class:'avs'},(x.authors||[]).slice(0,3).map(([u,nm])=>avatar(nm,u))):'',h('span',null,label),h('span',{class:'st '+st.k},st.t)))}
 async function viewExList(){
   const exs=await api.listExhibitions();
-  fill(app,top('書道展一覧'),demoNote(),h('div',{style:'height:6px'}),
-    exs.length?exs.map(exCard):h('div',{class:'empty'},'まだ書道展がありません。\n下のボタンから作ってみてね。'),
-    h('button',{class:'addex',onclick:()=>go(viewExForm)},'＋ 書道展をつくる'));
+  fill(app,top('作品展一覧'),demoNote(),h('div',{style:'height:6px'}),
+    exs.length?exs.map(exCard):h('div',{class:'empty'},'まだ作品展がありません。\n下のボタンから作ってみてね。'),
+    h('button',{class:'addex',onclick:()=>go(viewExForm)},'＋ 作品展をつくる'));
 }
 
-/* ---- 書道展の詳細 ---- */
+/* ---- 作品展の詳細 ---- */
 async function viewExDetail(id){
   const [x,works]=await Promise.all([api.getExhibition(id),api.listWorks(id)]);
-  if(!x){fill(app,top('書道展',{showBack:true,left:true}),h('div',{class:'empty'},'この書道展は削除されました'));return}
+  if(!x){fill(app,top('作品展',{showBack:true,left:true}),h('div',{class:'empty'},'この作品展は削除されました'));return}
   const st=status(x);const people=new Set(works.map(w=>w.author));const authors=[...new Map(works.map(w=>[w.author,w.authorName])).entries()];
   const mineCount=works.filter(w=>w.author===api.uid).length;
   fill(app,top(x.title,{showBack:true,left:true}),
@@ -368,7 +379,7 @@ async function viewExDetail(id){
       h('h2',null,x.title),h('p',{class:'desc'},x.description||''),
       h('div',{class:'meta'},authors.length?h('span',{class:'avs'},authors.slice(0,3).map(([u,n])=>avatar(n,u))):'',h('span',null,people.size+'人 ｜ '+works.length+'作品')),
       canSubmit(x)?h('button',{class:'cta',onclick:()=>go(()=>viewSubmit(x,mineCount))},'出品する'):h('button',{class:'cta',disabled:true},st.k==='soon'?'まだ出品できません':'出品は締め切りました'),
-      x.createdBy===api.uid?h('button',{class:'lnk',style:'margin-top:8px',onclick:async()=>{if(works.length){toast('作品がある書道展は削除できません');return}if(await modal({title:'書道展を削除',text:'この書道展を削除しますか？',okLabel:'削除する'})){await api.deleteExhibition(x.id);toast('削除しました');back()}}},'この書道展を削除'):''),
+      x.createdBy===api.uid?h('button',{class:'lnk',style:'margin-top:8px',onclick:async()=>{if(works.length){toast('作品がある作品展は削除できません');return}if(await modal({title:'作品展を削除',text:'この作品展を削除しますか？',okLabel:'削除する'})){await api.deleteExhibition(x.id);toast('削除しました');back()}}},'この作品展を削除'):''),
     h('div',{class:'sec'},h('h3',null,'書道作品一覧')),
     works.length?workGrid(works):h('div',{class:'empty'},'まだ作品がありません'));
 }
@@ -398,7 +409,7 @@ async function viewSubmit(x,mineCount){
   fill(app,top('出品する',{showBack:true}),stage,
     h('div',{class:'form'},h('label',{class:'pickbtn'},file,'📷 作品の写真を選ぶ'),
       h('label',null,'作品のタイトル'),t,h('label',null,'作品の説明'),d),
-    h('div',{class:'center pad'},btn,h('div',{class:'note'},mineCount>=FREE_UNTIL?'この書道展にはすでに'+mineCount+'作品出品しています。':'各書道展、'+FREE_UNTIL+'作品までを目安に出品してね。')));
+    h('div',{class:'center pad'},btn,h('div',{class:'note'},mineCount>=FREE_UNTIL?'この作品展にはすでに'+mineCount+'作品出品しています。':'各作品展、'+FREE_UNTIL+'作品までを目安に出品してね。')));
 }
 
 /* ---- 作品の詳細 ---- */
@@ -418,7 +429,7 @@ async function viewWork(id){
   send.onclick=submit;inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit()}});
   fill(app,top('',{showBack:true}),kake(imgEl),
     h('div',{class:'wbody'},h('h2',null,w.title||'無題'),
-      h('div',{class:'byline'},avatar(w.authorName,w.author),h('div',null,h('b',null,w.authorName||''),h('time',null,fmtDT(w.createdAt)))),
+      h('div',{class:'byline',style:'cursor:pointer',onclick:()=>go(()=>viewUser(w.author))},avatar(w.authorName,w.author),h('div',null,h('b',null,w.authorName||''),h('time',null,fmtDT(w.createdAt)))),
       w.description?h('p',{class:'wdesc'},w.description):'',
       w.author===api.uid?h('button',{class:'danger',onclick:async()=>{if(await modal({title:'作品を削除',text:'この作品とコメントを削除します。元に戻せません。',okLabel:'削除する'})){try{await api.deleteWork(id);toast('削除しました');back()}catch(e){toast('削除できませんでした')}}}},'この作品を削除'):'',
       h('div',{class:'cms'},cmBox)),
@@ -426,7 +437,7 @@ async function viewWork(id){
   await loadCms();
 }
 
-/* ---- 書道展をつくる ---- */
+/* ---- 作品展をつくる ---- */
 async function viewExForm(){
   let cover=null;const today=Date.now();
   const t=h('input',{type:'text',maxlength:'60',placeholder:'例：12月 月例展 漢字臨書'});
@@ -443,10 +454,10 @@ async function viewExForm(){
     const startAt=fromDateInput(s.value,false),deadline=fromDateInput(dl.value,true),endAt=fromDateInput(e.value,true);
     if(!(startAt<=deadline&&deadline<=endAt)){toast('日付は「開始 ≦ 〆切 ≦ 終了」にしてね');return}
     btn.disabled=true;btn.textContent='作成中…';
-    try{const id=await api.createExhibition({title:t.value.trim(),category:cat.value,description:d.value.trim(),startAt,deadline,endAt,cover});toast('書道展をつくりました');stack.pop();go(()=>viewExDetail(id))}
+    try{const id=await api.createExhibition({title:t.value.trim(),category:cat.value,description:d.value.trim(),startAt,deadline,endAt,cover});toast('作品展をつくりました');stack.pop();go(()=>viewExDetail(id))}
     catch(er){console.error(er);btn.disabled=false;btn.textContent='つくる';toast('作成できませんでした')}
   };
-  fill(app,top('書道展をつくる',{showBack:true}),
+  fill(app,top('作品展をつくる',{showBack:true}),
     h('div',{class:'form'},h('label',null,'タイトル'),t,h('label',null,'ジャンル'),cat,h('label',null,'説明'),d,
       h('div',{class:'two'},h('div',null,h('label',null,'開始日'),s),h('div',null,h('label',null,'終了日'),e)),
       h('label',null,'出品〆切日（21:00まで）'),dl,
@@ -464,13 +475,38 @@ async function viewComments(){
 
 /* ---- プロフィール ---- */
 async function askName(){const n=await modal({title:'ニックネーム',text:'みんなに表示される名前を入れてね。',input:myName||'',okLabel:'決定'});if(n){try{await api.setName(n.slice(0,20));myName=n.slice(0,20)}catch(e){toast('保存できませんでした');return null}}return n||null}
+function profCard(title,icon,text,empty){return h('div',{class:'pcard'},h('div',{class:'ph3'},h('span',null,icon),title),text?h('div',{class:'ptx'},text):h('div',{class:'ptx none'},empty))}
 async function viewProfile(){
-  const mine=await api.myWorks();
+  const [mine,p]=await Promise.all([api.myWorks(),api.getProfile()]);
   fill(app,top('プロフィール'),demoNote(),
     h('div',{class:'prof'},avatar(myName||'?',api.uid),h('div',{class:'pn'},myName||'未設定'),h('button',{class:'btnline',onclick:async()=>{if(await askName())show()}},'ニックネームを変更')),
+    h('div',{class:'pad'},
+      profCard('書道のきっかけ','🖌',p.reason,'まだ書いていません'),
+      profCard('目標','🎯',p.goal,'まだ書いていません'),
+      h('button',{class:'btnline',style:'width:100%;margin-top:4px',onclick:()=>go(()=>viewProfileEdit(p))},'きっかけ・目標を編集')),
     h('div',{class:'sec'},h('h3',null,'わたしの作品（'+mine.length+'）')),
     mine.length?workGrid(mine):h('div',{class:'empty'},'まだ作品がありません'),
     h('div',{class:'pad note',style:'margin-top:22px;line-height:1.7'},'※ このスマホ・ブラウザで本人を識別しています。ブラウザのデータを消したり別の端末で開くと、別の人として扱われます。'));
+}
+async function viewProfileEdit(p){
+  const r=h('textarea',{maxlength:'500',placeholder:'例：子どもの習字を見ていて、自分もやりたくなった'});r.value=p.reason||'';
+  const g=h('textarea',{maxlength:'500',placeholder:'例：楷書をきれいに書けるようになって、年賀状を筆で書く'});g.value=p.goal||'';
+  const btn=h('button',{class:'cta full'},'保存する');
+  btn.onclick=async()=>{btn.disabled=true;btn.textContent='保存中…';
+    try{if(!myName){const n=await askName();if(!n){btn.disabled=false;btn.textContent='保存する';return}}
+      await api.setProfile({reason:r.value.trim(),goal:g.value.trim()});toast('保存しました');back()}
+    catch(e){console.error(e);btn.disabled=false;btn.textContent='保存する';toast('保存できませんでした')}};
+  fill(app,top('きっかけ・目標',{showBack:true}),h('div',{class:'form'},h('label',null,'🖌 書道のきっかけ'),r,h('label',null,'🎯 目標'),g,btn));
+}
+async function viewUser(uid){
+  if(uid===api.uid){tab='me';stack=[];show();return}
+  const [p,ws]=await Promise.all([api.getProfile(uid),api.userWorks(uid)]);
+  const name=p.name||(ws[0]&&ws[0].authorName)||'メンバー';
+  fill(app,top(name,{showBack:true}),
+    h('div',{class:'prof'},avatar(name,uid),h('div',{class:'pn'},name)),
+    h('div',{class:'pad'},profCard('書道のきっかけ','🖌',p.reason,'まだ書いていません'),profCard('目標','🎯',p.goal,'まだ書いていません')),
+    h('div',{class:'sec'},h('h3',null,'作品（'+ws.length+'）')),
+    ws.length?workGrid(ws):h('div',{class:'empty'},'まだ作品がありません'));
 }
 
 /* ---------- 起動 ---------- */
@@ -478,7 +514,7 @@ async function viewProfile(){
   renderTabs();fill(app,loading());
   try{api=FIREBASE_CONFIG?await makeFirebaseApi(FIREBASE_CONFIG):await makeDemoApi()}
   catch(e){console.error(e);fill(app,h('div',{class:'empty',style:'margin-top:60px'},'接続できませんでした。Firebaseの設定と通信を確認してね。'));return}
-  try{myName=await api.getName()}catch(e){}
+  try{myName=(await api.getProfile()).name||''}catch(e){}
   if(!myName&&!api.demo){await askName()}
   if(api.demo&&!myName){myName='わたし'}
   show();
