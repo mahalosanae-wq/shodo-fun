@@ -363,7 +363,7 @@ async function viewHome(){
   const open=exs.filter(x=>status(x).k==='on');
   fill(app,top('筆遊'),demoNote(),
     h('div',{class:'intro'},h('div',{class:'ib'},h('div',{class:'iname'},'筆遊',h('small',null,'ふですさび')),h('div',{class:'isub'},'書道教室')),
-      h('p',null,'このアプリは筆遊（ふですさび）書道教室のメンバーのためのサイトです。毎月課題のページを作成します。ご自由に参加ください。')),
+      h('p',null,'こちらは筆遊（ふですさび）書道教室のメンバーのためのアプリです。毎月課題のページを作成します。ご自身の記録やメンバー同士の交流の場として活用ください。自由参加です。')),
     h('div',{class:'hero'},h('div',{class:'hi'},'ようこそ'),h('div',{class:'nm'},(myName||'ゲスト')+' さん'),
       h('div',{class:'stat'},h('div',null,h('b',null,open.length),'開催中の作品展'),h('div',null,h('b',null,mine.length),'わたしの作品')),h('div',{class:'brush'},'書')),
     h('div',{class:'sec'},h('h3',null,'開催中の作品展')),
