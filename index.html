@@ -26,7 +26,11 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
 .pad{padding:0 16px}
 .demo{margin:8px 16px 0;background:#fff6e5;color:#8a5a00;font-size:12px;border-radius:10px;padding:8px 12px;line-height:1.6}
 /* exhibition list */
-.ex{background:var(--card);border-radius:16px;padding:16px;margin:0 16px 16px;border:0;width:calc(100% - 32px);text-align:left;display:block}
+.ex{background:var(--card);border-radius:16px;padding:16px;margin:0 16px 16px;border:0;text-align:left;display:block;cursor:pointer}
+.exedit{margin-left:auto;border:1px solid #efc9c9;background:#fff;color:var(--red);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{border:0;font-size:12px;border-radius:999px;padding:6px 12px}
+.chips button.sel{outline:2px solid var(--red)}
 .ex .row1{display:flex;align-items:center;gap:8px}
 .ex .t{flex:1;min-width:0;font-weight:700;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fire{font-size:20px}
@@ -196,7 +200,7 @@ const fromDateInput=(s,endOfDay)=>{const [y,m,d]=s.split('-').map(Number);return
 const AV_COLORS=['#e57373','#f0a35e','#7cb78b','#6fa3d8','#a68bd1','#d98cb3','#7fb5b0'];
 function hash(s){let x=0;for(const c of String(s))x=(x*31+c.charCodeAt(0))|0;return Math.abs(x)}
 function avatar(name,uid){return h('span',{class:'av',style:'background:'+AV_COLORS[hash(uid||name)%AV_COLORS.length]},(name||'?').slice(0,1))}
-function catClass(c){const i=CATEGORIES.indexOf(c);return 'c'+(i<0?4:i%5)}
+function catClass(c){const i=CATEGORIES.indexOf(c);return 'c'+(i<0?hash(c||'')%5:i%5)}
 function status(ex){const n=Date.now();if(n<ex.startAt)return{k:'soon',t:'準備中'};if(n<=ex.endAt)return{k:'on',t:'開催中'};return{k:'off',t:'終了'}}
 const canSubmit=ex=>{const n=Date.now();return n>=ex.startAt&&n<=ex.deadline};
 function toast(m){const t=h('div',{class:'toast'},m);document.body.append(t);setTimeout(()=>t.remove(),2600)}
@@ -371,10 +375,10 @@ async function viewHome(){
 function exCard(x){const st=status(x);const n=Date.now();const hot=st.k==='on'&&x.deadline-n<4*864e5&&x.deadline>n;
   const mine=(x.authors||[]).some(([u])=>u===api.uid);const others=(x.authors||[]).filter(([u])=>u!==api.uid);
   let label=mine?(others.length?'あなたと'+others.length+'人':'あなた'):(x.authors||[]).length+'人';
-  return h('button',{class:'ex',onclick:()=>go(()=>viewExDetail(x.id))},
-    h('div',{class:'row1'},h('div',{class:'t'},x.title),hot?h('span',{class:'fire',title:'締切間近'},'🔥'):'',h('span',{class:'tag '+catClass(x.category)},x.category||'自由')),
+  return h('div',{class:'ex',role:'button',tabindex:'0',onclick:()=>go(()=>viewExDetail(x.id))},
+    h('div',{class:'row1'},h('div',{class:'t'},x.title),hot?h('span',{class:'fire',title:'締切間近'},'🔥'):'',x.category?h('span',{class:'tag '+catClass(x.category)},x.category):''),
     h('div',{class:'d'},x.description||''),
-    h('div',{class:'meta'},(x.authors||[]).length?h('span',{class:'avs'},(x.authors||[]).slice(0,3).map(([u,nm])=>avatar(nm,u))):'',h('span',null,label),h('span',{class:'st '+st.k},st.t)))}
+    h('div',{class:'meta'},(x.authors||[]).length?h('span',{class:'avs'},(x.authors||[]).slice(0,3).map(([u,nm])=>avatar(nm,u))):'',h('span',null,label),h('span',{class:'st '+st.k},st.t),x.createdBy===api.uid?h('button',{class:'exedit',onclick:ev=>{ev.stopPropagation();go(()=>viewExForm(x))}},'✏️ 編集'):''))}
 async function viewExList(){
   const exs=await api.listExhibitions();
   fill(app,top('作品展一覧'),demoNote(),h('div',{style:'height:6px'}),
@@ -461,7 +465,10 @@ async function viewExForm(ex){
   const edit=!!ex;ex=ex||{};const today=Date.now();
   let cover=ex.cover||null;const pos={coverX:ex.coverX!=null?ex.coverX:50,coverY:ex.coverY!=null?ex.coverY:50,coverZoom:ex.coverZoom||1};
   const t=h('input',{type:'text',maxlength:'60',placeholder:'例：12月 月例展 漢字臨書',value:ex.title||''});
-  const cat=h('select',null,CATEGORIES.map(c=>h('option',{value:c,selected:ex.category===c},c)));
+  const cat=h('input',{type:'text',maxlength:'20',placeholder:'例：漢字臨書／12月テキスト（空欄でもOK）',value:ex.category||''});
+  const chips=h('div',{class:'chips'});
+  const drawChips=()=>chips.replaceChildren(...CATEGORIES.map(c=>h('button',{type:'button',class:'tag '+catClass(c)+(cat.value.trim()===c?' sel':''),style:'max-width:none',onclick:()=>{cat.value=c;drawChips()}},c)));
+  cat.addEventListener('input',drawChips);drawChips();
   const d=h('textarea',{maxlength:'1000',placeholder:'例：半紙から全紙までお好きなサイズで出品ください。'});d.value=ex.description||'';
   const s=h('input',{type:'date',value:toDateInput(ex.startAt||today)});
   const dl=h('input',{type:'date',value:toDateInput(ex.deadline||today+20*864e5)});
@@ -483,13 +490,13 @@ async function viewExForm(ex){
     const startAt=fromDateInput(s.value,false),deadline=fromDateInput(dl.value,true),endAt=fromDateInput(e.value,true);
     if(!(startAt<=deadline&&deadline<=endAt)){toast('日付は「開始 ≦ 〆切 ≦ 終了」にしてね');return}
     btn.disabled=true;btn.textContent=edit?'保存中…':'作成中…';
-    const data={title:t.value.trim(),category:cat.value,description:d.value.trim(),startAt,deadline,endAt,cover,...pos};
+    const data={title:t.value.trim(),category:cat.value.trim().slice(0,20),description:d.value.trim(),startAt,deadline,endAt,cover,...pos};
     try{if(edit){await api.updateExhibition(ex.id,data);toast('保存しました');back()}
       else{const id=await api.createExhibition(data);toast('作品展をつくりました');stack.pop();go(()=>viewExDetail(id))}}
     catch(er){console.error(er);btn.disabled=false;btn.textContent=label;toast(edit?'保存できませんでした':'作成できませんでした')}
   };
   fill(app,top(edit?'作品展を編集':'作品展をつくる',{showBack:true}),
-    h('div',{class:'form'},h('label',null,'タイトル'),t,h('label',null,'ジャンル'),cat,h('label',null,'説明'),d,
+    h('div',{class:'form'},h('label',null,'タイトル'),t,h('label',null,'ジャンル（選ぶか自由に入力）'),cat,chips,h('label',null,'説明'),d,
       h('div',{class:'two'},h('div',null,h('label',null,'開始日'),s),h('div',null,h('label',null,'終了日'),e)),
       h('label',null,'出品〆切日（21:00まで）'),dl,
       h('label',null,'カバー写真（任意）'),h('label',{class:'pickbtn'},file,pickLabel),prev,tools,btn));
